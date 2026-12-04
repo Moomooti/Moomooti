@@ -38,6 +38,7 @@
 
 | 기간 | 프로젝트 | 소속 | 역할 |
 |---|---|---|---|
+| 2026.11 | 🏥 クリとも (쿠리토모) · 🥈 **우수상** | DigiMan × KOREC 해커톤 · TEAM 4 | 병원 · 약 매칭 모델 |
 | 2026.11 | 🔍 mcp-agent-lint | 개인 | 설계 · 개발 |
 | 2026.11 | 🔦 동네 밝히기 지도 (CPTED) | 개인 | 데이터 파이프라인 · 지도 웹 |
 | 2026.11 | 🧧 대구신용보증재단 사주 | 대구신용보증재단 서포터즈 | 기획 · 개발 |
@@ -53,6 +54,64 @@
 | 2025.05~06 | 🌿 이든길 | 경북대 SW 파이썬 프로젝트 · 4인 | 데이터 수집 · 분석 |
 
 <sub>▼ 프로젝트 이름을 누르면 상세 내용이 펼쳐집니다.</sub>
+
+<details>
+<summary><b>🏥 クリとも (쿠리토모)</b> — 🥈 해커톤 우수상 · 사진 한 장으로 서울 클리닉 · 약을 확인하는 일본인 여행객용 LINE 봇</summary>
+
+<br/>
+
+<table>
+<tr><td colspan="2"><img src="assets/projects/kuritomo_award.jpg" alt="TEAM 4 수상 단체 사진"/><br/><sub>DigiMan 그룹 × KOREC 해커톤 2위(우수상) · TEAM 4 · 2026.11.29</sub></td></tr>
+<tr><td colspan="2" align="center"><a href="assets/projects/kuritomo_demo.mp4"><img src="assets/projects/kuritomo_demo.gif" width="90%" alt="クリとも 데모 미리보기"/></a><br/><sub>▶ 누르면 피치 데모 영상 전체(2분 6초)가 열려요</sub></td></tr>
+<tr>
+<td width="50%"><img src="assets/projects/kuritomo_service.jpg" alt="서비스 소개"/><br/><sub>클리닉 확인 · 약 확인 · 뷰티 예약을 LINE 안에서</sub></td>
+<td width="50%"><img src="assets/projects/kuritomo_accuracy.jpg" alt="매칭 모델 정답률 추이"/><br/><sub>내가 만든 병원 매칭 모델 — dev3 69.8% → dev8 95.3%</sub></td>
+</tr>
+</table>
+
+> 서울로 미용 여행을 오는 일본인 5명을 인터뷰하다 들은 "미용 체험할 곳을 더 알려 달라"는 한마디에서 시작 · 새 앱 없이 LINE에 광고 캡처나 약봉투 사진을 보내면 공공 데이터와 대조한 결과를 일본어로 돌려줘요 · DigiMan 그룹 × KOREC 해커톤 · TEAM 4(6인) · 담당: **병원 · 약 엔티티 매칭 모델** · 2026.11
+
+#### 🎯 내가 푼 문제
+광고에는 `ホンデid医院` 같은 일본어 · 영어 이름만 있고, 심평원 명단에는 `홍대아이디의원` 같은 한국어 이름만 있어요. LLM에게 명단 없이 물으면 병원 정답률이 **59.7%** 에 그쳐서, 사진에서 읽은 이름 한 줄을 공식 명단의 병원 · 약 하나로 잇는 매칭 모델을 따로 만들었습니다.
+
+```mermaid
+flowchart LR
+    U["📱 LINE<br/>광고 · 약 사진"] --> L1["Layer 1<br/>VLM / OCR"]
+    L1 -->|"이름 한 줄"| L2["⭐ Layer 2 · 내 담당<br/>병원 LightGBM · 약 CatBoost"]
+    L2 -->|"top1 · 후보 · 판정"| L3["Layer 3<br/>클리닉 · 의약품 카드"]
+    L3 --> R["🇯🇵 일본어 결과 카드"]
+```
+
+| | 첫 번째 답 정답률 |
+|---|---|
+| Claude 단독 (명단 없이 질문) | 59.7% |
+| 내 모델 dev3 → **dev8** | 69.8% → **95.3%** (+35.6%p) |
+| Claude + 내 모델 후보 20개 | **96.1%** |
+
+<sub>실제 광고 162건 중 정답이 있는 129건 기준</sub>
+
+#### 🧠 모델
+- **병원** — 심평원 명단 2,640곳(서울 피부과 · 성형외과 + 4개 구 의원)을 후보로, 가나 ↔ 로마자 · 외래어 가나 · 영문 약자(별칭 158곳) 표기 변환 → 피처 29개 → LightGBM 순위 모델 → Isotonic 보정으로 "1등이 맞을 확률"
+- **약** — 식약처 허가 제품 31,083개 대상, 보험코드 9자리가 보이면 사전에서 바로 찾고, 아니면 CatBoost + 확신 모델(로지스틱 회귀) → 실제 약 사진 기준 첫 번째 답 96.1% · 확정 49건 중 **오확정 0건**
+- **추측하지 않기** — 확률이 기준(병원 0.93 · 약 0.915) 이상일 때만 확정, 0.5 이상이면 후보 버튼, 그 아래는 재촬영 · 「もしかして」 후보로 되묻기. 범위 밖 진료과 · 영문 1~2글자 · 지점 불일치는 규칙으로 막음
+- **배포** — 한 건 약 0.1초(CPU), FastAPI로 LINE 봇과 연동, Hugging Face에 버전 고정 배포 · 공개판엔 공공기관 자료만 남김
+
+<table>
+<tr>
+<td width="33%" align="center"><img src="assets/projects/kuritomo_screen.jpg" alt="優秀賞/우수상 Team4"/><br/><sub>優秀賞 / 우수상 · Team4</sub></td>
+<td width="33%" align="center"><img src="assets/projects/kuritomo_team.jpg" alt="TEAM 4"/><br/><sub>TEAM 4</sub></td>
+<td width="33%" align="center"><img src="assets/projects/kuritomo_certificate.jpg" alt="수료증"/><br/><sub>Certificate of Achievement</sub></td>
+</tr>
+</table>
+
+**Stack** · Python · LightGBM · CatBoost · scikit-learn · FastAPI · Hugging Face · (팀) LINE Messaging API · Node.js · AWS · Claude · Gemini
+
+[![Model](https://img.shields.io/badge/GitHub-kuritomo--ml-30363d?style=flat-square&logo=github)](https://github.com/DigiMan-Hackathon-2026/kuritomo-ml)
+[![HF](https://img.shields.io/badge/🤗%20Hugging%20Face-chikumyeon--matching-30363d?style=flat-square)](https://huggingface.co/chikumyeon-team/chikumyeon-matching)
+[![Org](https://img.shields.io/badge/GitHub-DigiMan--Hackathon--2026-30363d?style=flat-square&logo=github)](https://github.com/DigiMan-Hackathon-2026)
+[![LinkedIn](https://img.shields.io/badge/LinkedIn-수상%20후기-0A66C2?style=flat-square&logo=linkedin&logoColor=white)](https://lnkd.in/p/gJ6AWXX4)
+
+</details>
 
 <details>
 <summary><b>🔍 mcp-agent-lint</b> — MCP 서버를 AI 에이전트의 눈으로 검사하는 CLI</summary>
@@ -664,6 +723,7 @@ flowchart LR
 
 | 구분 | 내용 | 시기 |
 |---|---|---|
+| 🥈 수상 | DigiMan 그룹 × KOREC 해커톤 **2위 (우수상)** — クリとも | 2026.11 |
 | 🥉 수상 | 가비아 클릭엔 홈페이지 제작 **3위** | 2025.09 |
 | 🏅 수상 | 데이콘 대구 빅데이터 분석 경진대회 **입상** | 2024.11 |
 | 📜 자격 | 컴퓨터활용능력 2급 · 정보기기운용기능사 | |
